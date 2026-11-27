@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StrainTech Coach Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0d1117;--card:#161b22;--border:#21262d;--ink:#e6edf3;--mut:#8b949e;
+  --head:#1f2937;--grn:#2ea043;--amb:#d29922;--red:#da3633;--blue:#1f6feb;
+  --grn-dim:#0d4429;--amb-dim:#3d2c00;--red-dim:#3d0c09;
+  --font:'Barlow',system-ui,sans-serif;--font2:'Barlow Semi Condensed',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--font);min-height:100vh}
+
+/* ---- alert banner ---- */
+#alerts{position:sticky;top:0;z-index:100;background:var(--red);display:none;
+  padding:10px 20px;font:600 15px var(--font2);letter-spacing:.02em;gap:12px;
+  align-items:center;flex-wrap:wrap}
+#alerts.show{display:flex}
+#alertText{flex:1}
+#alertClose{cursor:pointer;padding:2px 10px;border:1px solid rgba(255,255,255,.4);
+  border-radius:4px;font-size:13px;white-space:nowrap}
+
+/* ---- header ---- */
+header{padding:16px clamp(12px,3vw,32px);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1{font:700 24px var(--font2);letter-spacing:.02em}
+#conn{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+#conn i{width:9px;height:9px;border-radius:50%;background:var(--mut);flex-shrink:0}
+#conn.ok i{background:var(--grn)}
+
+/* ---- summary bar ---- */
+#sumBar{display:flex;gap:16px;padding:12px clamp(12px,3vw,32px);
+  border-bottom:1px solid var(--border);flex-wrap:wrap}
+.sum{background:var(--card);border:1px solid var(--border);border-radius:6px;
+  padding:8px 16px;min-width:100px}
+.sum b{display:block;font:700 22px var(--font2)}
+.sum span{font-size:12px;color:var(--mut)}
+
+/* ---- grid ---- */
+main{padding:clamp(12px,3vw,32px)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+
+/* ---- athlete card ---- */
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.card-top{padding:14px 16px 0}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px}
+.aname{font:700 18px var(--font2);word-break:break-all}
+.badge{font:600 12px var(--font2);padding:3px 10px;border-radius:12px;white-space:nowrap;letter-spacing:.04em}
+.badge.grn{background:var(--grn-dim);color:var(--grn)}
+.badge.amb{background:var(--amb-dim);color:var(--amb)}
+.badge.red{background:var(--red-dim);color:var(--red)}
+.badge.off{background:var(--border);color:var(--mut)}
+.demo-tag{font-size:11px;color:var(--amb);font-weight:600;margin-bottom:4px}
+.timer{font:700 48px/1 var(--font2);font-variant-numeric:tabular-nums;margin:4px 0}
+.timer.rec{color:var(--grn)}.timer.idle{color:var(--mut)}.timer.off{color:var(--red)}
+.reason{font-size:13px;color:var(--mut);margin-bottom:10px;min-height:18px}
+
+/* ---- stats grid ---- */
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;
+  padding:10px 16px;border-top:1px solid var(--border)}
+.stats b{display:block;font:700 20px var(--font2);font-variant-numeric:tabular-nums}
+.stats span{font-size:11px;color:var(--mut)}
+
+/* ---- graphs ---- */
+.graphs{padding:0 16px 14px}
+.glabel{font-size:11px;color:var(--mut);margin:8px 0 2px}
+canvas{width:100%;height:48px;display:block;border-radius:4px;background:#0d1117}
+
+/* ---- seen ---- */
+.seen{font-size:11px;color:var(--mut);padding:0 16px 10px}
+
+/* ---- empty ---- */
+#empty{color:var(--mut);padding:40px 0;font-size:15px}
+
+footer{padding:0 clamp(12px,3vw,32px) 32px;font-size:12px;color:var(--mut);max-width:80ch;margin-top:24px}
+</style>
+</head>
+<body>
+
+<!-- alert banner -->
+<div id="alerts">
+  <span>⚠️ STRAIN ALERT —</span>
+  <span id="alertText"></span>
+  <span id="alertClose" onclick="dismissAlert()">Dismiss</span>
+</div>
+
+<header>
+  <h1>StrainTech Coach Dashboard</h1>
+  <div id="conn"><i></i><span>Connecting…</span></div>
+</header>
+
+<!-- summary bar -->
+<div id="sumBar">
+  <div class="sum"><b id="sTotal">0</b><span>Athletes</span></div>
+  <div class="sum"><b id="sRec">0</b><span>Recording</span></div>
+  <div class="sum"><b id="sRed">0</b><span>Red alert</span></div>
+  <div class="sum"><b id="sAmb">0</b><span>Caution</span></div>
+</div>
+
+<main>
+  <div id="grid"></div>
+  <p id="empty">No athletes yet. Power on a wearable with Wi-Fi and it will appear here within seconds.</p>
+</main>
+
+<footer>
+  Risk levels: GREEN = normal load · AMBER = monitor closely · RED = reduce load now.
+  An athlete shows "No signal" after 6 s without data. DEMO tag means the device is running a simulation.
+  Uses broker.hivemq.com (public) — use unique athlete IDs. Data is live only; no server storage.
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+var BROKER = "wss://broker.hivemq.com:8884/mqtt";
+var TOPIC  = "athleteiq/+/live";
+var athletes = {};
+var alertQueue = [];
+var alertActive = false;
+
+// ---- connection ----
+function setConn(ok,txt){
+  var el=document.getElementById("conn");
+  el.className=ok?"ok":"";
+  el.querySelector("span").textContent=txt;
+}
+
+var client=mqtt.connect(BROKER,{
+  clientId:"st-coach-"+Math.random().toString(16).slice(2,8),
+  reconnectPeriod:2000
+});
+client.on("connect",function(){client.subscribe(TOPIC);setConn(true,"Live · broker.hivemq.com");});
+client.on("reconnect",function(){setConn(false,"Reconnecting…");});
+client.on("offline",function(){setConn(false,"Offline");});
+client.on("message",function(topic,msg){
+  var d; try{d=JSON.parse(msg.toString())}catch(e){return;}
+  if(!d||typeof d!=="object") return;
+  var id=String(d.id||topic.split("/")[1]).slice(0,40);
+  var a=athletes[id];
+  if(!a){
+    a={id:id,cadHist:[],impHist:[],alerts:[]};
+    athletes[id]=a;
+  }
+  a.d=d; a.seen=Date.now();
+  // rolling 60-point history
+  a.cadHist.push(clamp(d.cad||0,0,255));  if(a.cadHist.length>60) a.cadHist.shift();
+  a.impHist.push(clamp(d.imp||0,0,255));  if(a.impHist.length>60) a.impHist.shift();
+  // alert on red
+  if(d.risk===2 && d.run===1 && !d.demo){
+    var key=id+":red";
+    if(!a._lastAlert||Date.now()-a._lastAlert>30000){
+      a._lastAlert=Date.now();
+      triggerAlert(id,d.riskReason||"High strain load");
+    }
+  }
+  render();
+});
+
+// ---- alerts ----
+function triggerAlert(id,reason){
+  alertQueue.push({id:id,reason:reason});
+  showNextAlert();
+}
+function showNextAlert(){
+  if(alertActive||alertQueue.length===0) return;
+  alertActive=true;
+  var a=alertQueue.shift();
+  document.getElementById("alertText").textContent=a.id+" — "+a.reason;
+  document.getElementById("alerts").classList.add("show");
+}
+function dismissAlert(){
+  document.getElementById("alerts").classList.remove("show");
+  alertActive=false;
+  setTimeout(showNextAlert,500);
+}
+
+// ---- helpers ----
+function clamp(v,mn,mx){return Math.max(mn,Math.min(mx,Number(v)||0));}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function clock(sec){sec=Math.max(0,Math.floor(sec));return Math.floor(sec/60)+":"+(sec%60<10?"0":"")+sec%60;}
+function riskClass(r){return r===2?"red":r===1?"amb":"grn";}
+function riskLabel(r,sig){if(!sig)return"No signal";return r===2?"RED · DANGER":r===1?"AMBER · CAUTION":"GREEN · NORMAL";}
+function timerClass(age,run){if(age>6)return"off";return run?"rec":"idle";}
+
+// ---- canvas sparkline ----
+function drawLine(canvas,data,color,maxVal){
+  if(!canvas) return;
+  var w=canvas.width,h=canvas.height,ctx=canvas.getContext("2d");
+  ctx.clearRect(0,0,w,h);
+  if(data.length<2) return;
+  var mx=maxVal||1;
+  for(var i=0;i<data.length;i++) if(data[i]>mx) mx=data[i];
+  mx=Math.ceil(mx/20)*20||20;
+  ctx.strokeStyle=color; ctx.lineWidth=1.5; ctx.lineJoin="round";
+  ctx.beginPath();
+  for(var i=0;i<data.length;i++){
+    var x=i*(w-2)/(data.length-1)+1;
+    var y=h-2-data[i]*(h-4)/mx;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+}
+
+// ---- summary bar ----
+function updateSummary(ids,now){
+  var total=ids.length,rec=0,red=0,amb=0;
+  ids.forEach(function(id){
+    var a=athletes[id],d=a.d,age=(now-a.seen)/1000;
+    if(age<=6&&d.run===1) rec++;
+    if(age<=6&&d.risk===2&&d.run===1) red++;
+    if(age<=6&&d.risk===1&&d.run===1) amb++;
+  });
+  document.getElementById("sTotal").textContent=total;
+  document.getElementById("sRec").textContent=rec;
+  document.getElementById("sRed").textContent=red;
+  document.getElementById("sAmb").textContent=amb;
+}
+
+// ---- render ----
+function render(){
+  var ids=Object.keys(athletes).sort(),now=Date.now();
+  document.getElementById("empty").style.display=ids.length?"none":"block";
+  updateSummary(ids,now);
+
+  ids.forEach(function(id){
+    var a=athletes[id],d=a.d,age=(now-a.seen)/1000;
+    var sig=age<=6;
+    var risk=sig?clamp(d.risk,0,2):3;
+    var run=sig&&d.run===1;
+    var demo=sig&&d.demo===1;
+    var rc=sig?riskClass(risk):"off";
+    var t=run?(millis_now()-a.seen+clamp(d.t,0,99999)*1000)/1000:clamp(d.t,0,99999);
+    // find or create card
+    var card=document.getElementById("card-"+id);
+    if(!card){
+      card=document.createElement("div");
+      card.className="card"; card.id="card-"+id;
+      card.innerHTML=
+        '<div class="card-top">'+
+          '<div class="card-head">'+
+            '<div class="aname">'+esc(id)+'</div>'+
+            '<div class="badge off" id="badge-'+id+'">—</div>'+
+          '</div>'+
+          '<div class="demo-tag" id="demo-'+id+'" style="display:none">SIMULATION</div>'+
+          '<div class="timer idle" id="timer-'+id+'">0:00</div>'+
+          '<div class="reason" id="reason-'+id+'"></div>'+
+        '</div>'+
+        '<div class="stats">'+
+          '<div><b id="st-steps-'+id+'">0</b><span>Steps</span></div>'+
+          '<div><b id="st-cad-'+id+'">0</b><span>Cadence</span></div>'+
+          '<div><b id="st-jumps-'+id+'">0</b><span>Jumps</span></div>'+
+          '<div><b id="st-best-'+id+'">0</b><span>Best cm</span></div>'+
+          '<div><b id="st-imp-'+id+'">0</b><span>Impacts</span></div>'+
+        '</div>'+
+        '<div class="graphs">'+
+          '<div class="glabel">Cadence (spm) — last 60 s</div>'+
+          '<canvas id="cad-'+id+'" width="560" height="96"></canvas>'+
+          '<div class="glabel">Impact load — last 60 s</div>'+
+          '<canvas id="imp-'+id+'" width="560" height="96"></canvas>'+
+        '</div>'+
+        '<div class="seen" id="seen-'+id+'"></div>';
+      document.getElementById("grid").appendChild(card);
+    }
+    // update badge colour based on risk
+    card.style.borderColor=risk===2?"var(--red)":risk===1?"var(--amb)":risk===0?"var(--grn)":"var(--border)";
+    var badge=document.getElementById("badge-"+id);
+    badge.className="badge "+rc;
+    badge.textContent=riskLabel(risk,sig);
+    document.getElementById("demo-"+id).style.display=demo?"block":"none";
+    var timerEl=document.getElementById("timer-"+id);
+    timerEl.className="timer "+timerClass(age,run);
+    timerEl.textContent=clock(clamp(d.t,0,99999));
+    document.getElementById("reason-"+id).textContent=sig?(d.riskReason||""):"";
+    document.getElementById("st-steps-"+id).textContent=clamp(d.steps,0,99999);
+    document.getElementById("st-cad-"+id).textContent=clamp(d.cad,0,999);
+    document.getElementById("st-jumps-"+id).textContent=clamp(d.jumps,0,9999);
+    document.getElementById("st-best-"+id).textContent=clamp(d.best,0,999);
+    document.getElementById("st-imp-"+id).textContent=clamp(d.imp,0,9999);
+    // sparklines
+    drawLine(document.getElementById("cad-"+id),a.cadHist,"#50d890",200);
+    drawLine(document.getElementById("imp-"+id),a.impHist,"#d29922",255);
+    // seen
+    document.getElementById("seen-"+id).textContent=
+      !sig?"No signal — last seen "+Math.round(age)+" s ago":
+      age<2?"Updated just now":"Updated "+Math.round(age)+" s ago";
+  });
+}
+
+function millis_now(){return Date.now();}
+setInterval(render,1000);
+render();
+</script>
+</body>
+</html>
